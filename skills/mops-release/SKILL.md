@@ -44,6 +44,23 @@ published version must still have its own CHANGELOG section (never
 rename or merge a released section); anything removed since the last
 *published* version must be listed as **Breaking**.
 
+Check that the dependencies are current, even if the branch was not
+prepared with `motoko-mops-package-maintenance` (for example a feature
+or performance PR):
+
+```bash
+mops outdated --major
+```
+
+Without `--major`, `mops outdated` only reports updates within the
+caret bound: no new major versions, and for a 0.x.y dependency only
+patch updates. Exit code 0 means up to date, 1 means updates are
+available, 2 means the check itself failed (rerun it; a failed check is
+not a pass). If anything is outdated, tell the maintainer before going
+on, and either bump it on the dev branch (Step 3 of
+`motoko-mops-package-maintenance`) or note why not. A published version
+keeps its dependency versions for good.
+
 ### 2. Work in a worktree
 
 ```bash
@@ -188,7 +205,8 @@ If the PR still shows CodeRabbit's "Changes requested", comment
 ### 11. Ask the maintainer for final confirmation
 
 Summarize: package, last published → new version, PR link, CI status,
-bench observations, mops.one fixes, dry-run result, how each CodeRabbit
+dependencies (up to date, or what is outdated and why), bench
+observations, mops.one fixes, dry-run result, how each CodeRabbit
 comment was handled. Wait for an explicit go before publishing.
 
 ### 12. Publish
@@ -290,3 +308,10 @@ git -C <repo> merge --ff-only origin/main           # in the maintainer's checko
    `git branch --merged`.
 5. **zsh word splitting** in scripted checks: `$VAR` holding several
    arguments must be written `${=VAR}`.
+6. **`#` comments in copied commands.** An interactive zsh without
+   `setopt interactive_comments` passes `# …` to the command as
+   arguments (`mops outdated   # …` fails with "too many arguments").
+   Copy the command without its comment.
+7. **Releasing with outdated dependencies.** A branch made for a
+   feature or a fix skips the maintenance run; `mops outdated --major`
+   in step 1 catches that.
