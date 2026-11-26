@@ -261,6 +261,12 @@ gh pr merge <pr> -R <org>/<repo> --squash --delete-branch    # use a method the 
 
 All checks green and all conversations resolved first.
 
+Pass `--delete-branch` on every merge that belongs to the release, also
+for a PR merged before the release PR (a feature or a fix that the
+release then publishes). Without it the head branch stays on GitHub,
+unless the repository deletes head branches by itself
+(`gh api repos/<org>/<repo> -q .delete_branch_on_merge`).
+
 ### 16. Create the GitHub release
 
 After the merge, tag the squash-merge commit on `main` and create the
@@ -282,29 +288,45 @@ gh release create <version> -R <org>/<repo> --target <merge-commit-sha> \
 
 ### 17. Clean up
 
-After a squash merge, git doesn't see the branch as merged. Compare
-content instead of ancestry before deleting anything:
+Delete the branch of every PR that was merged for this release: the dev
+branch, and the branch of any PR merged along the way. On GitHub the
+merge does it (`--delete-branch`, step 15). A local branch may be
+deleted once all three hold:
+
+1. its PR is merged at the origin;
+2. the local `main` has been pulled and equals `origin/main`;
+3. the local `main` contains the work of the branch.
+
+After a squash merge, git doesn't see the branch as merged. Check 3 by
+content instead of ancestry: the branch must equal its PR's merge
+commit, and that commit must be in the local `main`.
 
 ```bash
 git -C <repo> fetch --prune origin
-git -C <worktree-dir> status --porcelain                        # must be empty
-git -C <repo> diff --stat origin/main <dev-branch>              # empty = fully merged
-git -C <repo> log --oneline origin/<dev-branch>..<dev-branch>   # unpushed commits?
+git -C <worktree-dir> status --porcelain                      # must be empty
+gh pr view <pr> -R <org>/<repo> --json state,mergeCommit      # 1: MERGED; note the merge commit
+git -C <repo> merge --ff-only origin/main                     # 2: in the maintainer's checkout, on main
+git -C <repo> merge-base --is-ancestor <merge-commit> main    # 3: exit code 0, and ...
+git -C <repo> diff --stat <merge-commit> <branch>             #    ... no output
 ```
 
-- Commits that never reached the PR are not in `main`: save them first
-  (`git format-patch -1 <sha>`) and ask whether they should go on a new
-  branch.
-- Then remove the worktree, delete the branch locally and, if the merge
-  didn't, on GitHub; fast-forward the maintainer's `main` with `git
-  merge --ff-only origin/main` (never touches their untracked files).
-- Leave all other branches alone.
+- If the maintainer's checkout is on another branch, don't switch it:
+  `git -C <repo> fetch origin main:main` fast-forwards the local `main`
+  without touching the working tree.
+- A non-empty diff means the branch has commits that never reached the
+  PR, so they are not in `main`: save them first (`git format-patch -1
+  <sha>`) and ask whether they should go on a new branch.
+- Then remove the worktree, and delete the branch locally and, if the
+  merge didn't, on GitHub. Fast-forwarding and deleting never touch the
+  maintainer's untracked files.
+- Leave every other branch alone: a branch without a merged PR, or one
+  whose PR was merged before this release, is the maintainer's to
+  decide. Tell them which of these have a merged PR.
 
 ```bash
-git -C <repo> worktree remove <worktree-dir>
-git -C <repo> branch -D <dev-branch>
-git -C <repo> push origin --delete <dev-branch>     # only if it still exists
-git -C <repo> merge --ff-only origin/main           # in the maintainer's checkout, on main
+git -C <repo> worktree remove <worktree-dir>        # the dev branch's worktree
+git -C <repo> branch -D <branch>
+git -C <repo> push origin --delete <branch>         # only if it still exists
 ```
 
 ## Common Pitfalls
@@ -316,8 +338,7 @@ git -C <repo> merge --ff-only origin/main           # in the maintainer's checko
 3. **Rewriting PR history.** Once commits are in a PR under review, add
    commits instead of amending or force-pushing.
 4. **Deleting unmerged work.** With squash merges, check content
-   (`git diff origin/main <branch>`) and unpushed commits, not
-   `git branch --merged`.
+   (`git diff <merge-commit> <branch>`), not `git branch --merged`.
 5. **zsh word splitting** in scripted checks: `$VAR` holding several
    arguments must be written `${=VAR}`.
 6. **`#` comments in copied commands.** An interactive zsh without
@@ -327,3 +348,7 @@ git -C <repo> merge --ff-only origin/main           # in the maintainer's checko
 7. **Releasing with outdated dependencies.** A branch made for a
    feature or a fix skips the maintenance run; `mops outdated --major`
    in step 1 catches that.
+8. **Leaving merged branches behind.** "Leave other branches alone" is
+   about branches this release did not merge. The branch of a PR merged
+   for the release is deleted on GitHub and, once the three conditions
+   of step 17 hold, locally.
