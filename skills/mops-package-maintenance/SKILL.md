@@ -652,6 +652,21 @@ consumers (lockfile, CI, dev-dependencies only).
    # self-package-name = "1.2.4"
    ```
 
+### Step 10b — Check what `mops publish` would upload
+
+`mops publish` packs the **working tree**, not the commit, so an untracked
+file under `src/` (or anywhere the `[package] files` glob matches) ships to
+every consumer. `bench/` and `test/` are excluded by mops automatically.
+
+```bash
+mops publish --dry-run --no-test --no-bench --no-docs
+```
+
+Compare the printed file list with `git ls-files`: every listed file must be
+checked in on the release commit. If one is not, stop and move it to its own
+branch (or commit it) before publishing. Also check the list for files that
+should not ship at all (scratch copies, large fixtures).
+
 ### Step 11 — Commit and push
 
 **Audit untracked files first.** Compare `git status --short` against
