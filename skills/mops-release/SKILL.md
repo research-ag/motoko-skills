@@ -297,25 +297,34 @@ deleted once all three hold:
 2. the local `main` has been pulled and equals `origin/main`;
 3. the local `main` contains the work of the branch.
 
-After a squash merge, git doesn't see the branch as merged. Check 3 by
-content instead of ancestry: the branch must equal its PR's merge
-commit, and that commit must be in the local `main`.
+After a squash merge, git doesn't see the branch as merged. Check 3
+through the PR instead: the PR's merge commit must be in the local
+`main`, and the commit GitHub merged (the PR's head) must contain the
+tip of the branch.
 
 ```bash
 git -C <repo> fetch --prune origin
-git -C <worktree-dir> status --porcelain                      # must be empty
-gh pr view <pr> -R <org>/<repo> --json state,mergeCommit      # 1: MERGED; note the merge commit
-git -C <repo> merge --ff-only origin/main                     # 2: in the maintainer's checkout, on main
-git -C <repo> merge-base --is-ancestor <merge-commit> main    # 3: exit code 0, and ...
-git -C <repo> diff --stat <merge-commit> <branch>             #    ... no output
+git -C <worktree-dir> status --porcelain                              # must be empty
+gh pr view <pr> -R <org>/<repo> --json state,headRefOid,mergeCommit   # 1: MERGED; note head and merge commit
+git -C <repo> merge --ff-only origin/main                             # 2: in the maintainer's checkout, on main
+git -C <repo> merge-base --is-ancestor <merge-commit> main            # 3: exit code 0, and ...
+git -C <repo> merge-base --is-ancestor <branch> <pr-head>             #    ... exit code 0
 ```
+
+Don't compare trees (`git diff <merge-commit> <branch>`): they differ
+whenever `main` had moved on before the merge. If the PR's head is not
+in the local repository, fetch it with `git fetch origin
+pull/<pr>/head`. A PR that was merged into another branch counts once
+that branch's own PR is merged: follow the chain to `main`.
 
 - If the maintainer's checkout is on another branch, don't switch it:
   `git -C <repo> fetch origin main:main` fast-forwards the local `main`
   without touching the working tree.
-- A non-empty diff means the branch has commits that never reached the
-  PR, so they are not in `main`: save them first (`git format-patch -1
-  <sha>`) and ask whether they should go on a new branch.
+- If the last check fails, the branch has commits that never reached
+  the PR, so they are not in `main`: save them first (`git format-patch
+  -1 <sha>`) and ask whether they should go on a new branch.
+- A worktree with uncommitted changes blocks the deletion of its
+  branch, even when the branch itself is merged: ask.
 - Then remove the worktree, and delete the branch locally and, if the
   merge didn't, on GitHub. Fast-forwarding and deleting never touch the
   maintainer's untracked files.
@@ -337,8 +346,9 @@ git -C <repo> push origin --delete <branch>         # only if it still exists
    the reason when not changing code.
 3. **Rewriting PR history.** Once commits are in a PR under review, add
    commits instead of amending or force-pushing.
-4. **Deleting unmerged work.** With squash merges, check content
-   (`git diff <merge-commit> <branch>`), not `git branch --merged`.
+4. **Deleting unmerged work.** With squash merges, check that the
+   merged PR's head contains the branch (`git merge-base --is-ancestor
+   <branch> <pr-head>`), not `git branch --merged`.
 5. **zsh word splitting** in scripted checks: `$VAR` holding several
    arguments must be written `${=VAR}`.
 6. **`#` comments in copied commands.** An interactive zsh without
