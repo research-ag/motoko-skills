@@ -1,7 +1,7 @@
 ---
 name: motoko-github-ci-workflow
 description: "Add a GitHub CI workflow for PRs to a Motoko repository, including mops tests, benchmarks, formatting checks, and building canisters or examples."
-compatibility: "mops >= 3.0.0, node >= 22"
+compatibility: "mops >= 3.7.0, node >= 22"
 metadata:
    title: "Motoko GitHub CI Workflow"
    category: DevOps
@@ -19,7 +19,8 @@ For general information on GitHub Actions, refer to the [GitHub Actions Document
 ## Prerequisites
 
 - `mops` CLI (local: `npm i -g ic-mops`, CI: `caffeinelabs/setup-mops@v1`)
-- `node` (latest LTS recommended, at least v22 for Prettier)
+- `node` (latest LTS recommended, at least v22)
+- `mo-fmt` for the Motoko formatting check, pinned via `[toolchain] mo-fmt = "<version>"` in `mops.toml` (e.g. `mops toolchain use mo-fmt 0.5.0`) and run with `mops format`. mops CLI v3.7.0 deprecated the Prettier plugin for Motoko; without the pin `mops format` falls back to that deprecated plugin. Plain Prettier, without a plugin, still checks Markdown and JSON.
 - `pocket-ic` for running `mops bench`. As of mops CLI v3.0.0, dfx-replica support is gone — PocketIC is the only runtime `mops bench` (and replica tests / `--check-deploy`) can use, and it must be **explicitly pinned** via `[toolchain] pocket-ic = "<version>"` in `mops.toml` (e.g. `mops toolchain use pocket-ic 15.0.0`). Without that pin, `mops bench` errors outright. CI installs the pinned binary via `mops toolchain bin pocket-ic` (see Step 1).
 - `wasm-opt` for benchmarks that should reflect optimized (production-representative) Wasm. `mops bench`/`mops build` only run Binaryen's `wasm-opt` when `mops.toml` has an `[optimize]` section — and that section requires an explicit `[toolchain] wasm-opt = "<version>"` pin, same as `pocket-ic` (see Step 1).
 
@@ -37,11 +38,11 @@ For general information on GitHub Actions, refer to the [GitHub Actions Document
    - For new projects with canisters/examples, prefer `icp-cli` as it is newer and lighter.
    - For existing projects, maintain the existing toolset (`dfx` or `icp-cli`).
    - **CRITICAL**: Do not install `dfx` and `icp-cli` simultaneously.
-4. **Inspect `mops.toml`**: Read the existing `[toolchain]` section. Unlike `moc`, `pocket-ic` is not optional when the package has benchmarks (or replica tests / `--check-deploy`) — `mops bench` requires it to be pinned. If `[toolchain] pocket-ic` is missing and the package has benchmarks, flag it to the user and add the pin (`mops toolchain use pocket-ic <version>`, e.g. `15.0.0`) rather than letting CI fail later. Also check for `[optimize]` — if the package has benchmarks and it's missing, add it (with a `[toolchain] wasm-opt` pin) so bench numbers reflect optimized Wasm; if the `mops-package-maintenance` skill already ran, this is usually already done. Other `[toolchain]` entries and the `files` field stay hands-off (see Step 1).
+4. **Inspect `mops.toml`**: Read the existing `[toolchain]` section. Unlike `moc`, `pocket-ic` is not optional when the package has benchmarks (or replica tests / `--check-deploy`) — `mops bench` requires it to be pinned. If `[toolchain] pocket-ic` is missing and the package has benchmarks, flag it to the user and add the pin (`mops toolchain use pocket-ic <version>`, e.g. `15.0.0`) rather than letting CI fail later. Also check for `[optimize]` — if the package has benchmarks and it's missing, add it (with a `[toolchain] wasm-opt` pin) so bench numbers reflect optimized Wasm; if the `mops-package-maintenance` skill already ran, this is usually already done. Likewise check for `[toolchain] mo-fmt`: if it is missing, `mops format` falls back to the deprecated Prettier plugin, so pin it (`mops toolchain use mo-fmt <version>`, e.g. `0.5.0`), run `mops format` once and commit the result before adding the `fmt` job (the `mops-package-maintenance` skill does this in its Step 9). Other `[toolchain]` entries and the `files` field stay hands-off (see Step 1).
 5. **Create or Update Workflow File**: Identify existing workflow files in `.github/workflows/` (e.g., `pull_request_build.yml`, `test.yml`, `ci.yml`). If none exist, create `.github/workflows/ci.yml`. Ensure parallel jobs are used for efficiency.
 6. **Configure Parallel Jobs**:
    - **`test` job**: Handles dependency installation, `mops test`, and `mops bench`.
-   - **`fmt` job**: Handles `prettier` formatting checks.
+   - **`fmt` job**: Handles the formatting checks: `mops format --check` (mo-fmt) for Motoko, plain `prettier` for Markdown and JSON.
 7. **Add Build Steps**: If examples or canisters are present, add steps to build them using the selected canister build tool.
 
 ## Implementation
@@ -155,10 +156,17 @@ jobs:
         with:
           node-version: latest
 
-      - name: Prettier Check
-        run: |
-          npm install prettier prettier-plugin-motoko --no-save
-          npx -y prettier --plugin prettier-plugin-motoko --check '**/*.{mo,json,md}'
+      - name: Install mops
+        uses: caffeinelabs/setup-mops@v1
+
+      - name: Make sure mo-fmt is installed
+        run: mops toolchain bin mo-fmt
+
+      - name: Check Motoko formatting
+        run: mops format --check
+
+      - name: Check Markdown and JSON formatting
+        run: npx -y prettier --check '**/*.{json,md}'
 ```
 
 ### Step 3 — Handle Examples and Canisters (Optional)
@@ -310,6 +318,7 @@ If the repository contains end-to-end tests (e.g., in `test/e2e` or similar), ad
 6. **`--locked` everywhere mops installs.** Add `--locked` to every `mops install`, `mops test`, `mops bench`, `mops build` and `mops check` in the workflow, including steps that run in an `examples/` directory. `mops toolchain …` and `mops sources` don't install and don't accept it. A `--locked` failure in CI means a `mops.toml` changed without its `mops.lock`: run `mops install` locally and commit the lock. The lock is stale when `mops.toml`'s dependencies changed, or a local `path` dependency's `mops.toml` changed (e.g. `examples/` depending on `"../"`); a newer release on the registry does not make it stale, since versions are exact.
 7. **Missing `permissions`.** Without a top-level `permissions: contents: read`, the jobs get the repository's default token, often with write access. Add it unless a job really needs to write. Also set `persist-credentials: false` on every `actions/checkout` step: by default checkout leaves the token in the working copy's `.git/config`, where every later step — npm packages, the Prettier plugin, the mops toolchain — can read it. `permissions` limits what the token can do; `persist-credentials: false` keeps it out of reach. Omit it only in a job that pushes back to the repository.
 8. **Pin `pocket-ic` 15.0.0.** 16.1.0 adds about 20,000 instructions to every bench call that writes to the heap. The version doesn't affect CI speed: `caffeinelabs/setup-mops` caches `~/.cache/mops`, keyed by `mops.toml`, so a pinned binary is downloaded once per change of the pin.
+9. **Formatting Motoko with the Prettier plugin.** `prettier-plugin-motoko` is deprecated (mops CLI v3.7.0). Don't add `npm install prettier-plugin-motoko` or `prettier --plugin prettier-plugin-motoko` to a workflow, and replace them where they exist: `mops format --check` for `.mo` files, with `[toolchain] mo-fmt` pinned, and `npx -y prettier --check '**/*.{json,md}'` for the rest. `mops format` reads `.gitignore` but not `.git/info/exclude`, so it also checks local-only `.mo` files that are not listed in `.gitignore`; that only matters locally, since CI has a clean checkout.
 
 ## Verify It Works
 

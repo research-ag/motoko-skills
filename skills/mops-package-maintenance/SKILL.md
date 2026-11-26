@@ -72,11 +72,21 @@ These rules are referenced from individual steps. Read them once.
     module-style call.
   - The M0236 autofix turns `x |> M.f(_)` into `x |> _.f()`. Rewrite
     that to `x.f()`; keep the pipe only where `_` is used twice.
+- **Motoko is formatted with `mo-fmt` through `mops format`, not with
+  the Prettier plugin.** mops CLI v3.7.0 deprecated
+  `prettier-plugin-motoko` (its repository is being archived).
+  `mops format` runs `mo-fmt` when `[toolchain] mo-fmt` is pinned and
+  otherwise falls back to the bundled, deprecated plugin, so pin it
+  (`mops toolchain use mo-fmt <version>`, e.g. `0.5.0`). `mops format`
+  covers only `.mo` files; Markdown and JSON are still formatted with
+  plain Prettier, without any plugin. Migration guide:
+  https://docs.mops.one/cli/mops-format#switch-from-prettier
 - **Hands-off fields in `mops.toml`:** never auto-edit `[package] files`
   or auto-add entries to `[toolchain]`. Report and warn instead.
-  **Exceptions: `[toolchain] pocket-ic` and `[optimize]` /
-  `[toolchain] wasm-opt`** — see the two bullets above; add them when
-  benchmarks require it, same as `moc`.
+  **Exceptions: `[toolchain] pocket-ic`, `[optimize]` /
+  `[toolchain] wasm-opt` and `[toolchain] mo-fmt`** — see the bullets
+  above; add them when benchmarks or formatting require it, same as
+  `moc`.
 - **CHANGELOG only lists consumer-visible bumps:** `[dependencies]`
   and `[requirements]`. Never list `[toolchain]` or
   `[dev-dependencies]`.
@@ -105,9 +115,10 @@ These rules are referenced from individual steps. Read them once.
   or examples, not for `mops bench`)
 - `node` >= 22 / `npm`. Verify with `node --version`.
 - `git`
-- `prettier` and `prettier-plugin-motoko` — install **locally** before
-  running prettier; `npx -y` alone does not auto-resolve the plugin in
-  a clean checkout.
+- `mo-fmt` (Motoko formatter; pinned via `[toolchain] mo-fmt` and run
+  with `mops format` — see Key Conventions)
+- `prettier`, for Markdown and JSON only: `npx -y prettier` is enough,
+  with no plugin and no local install.
 
 ## Workflow
 
@@ -472,48 +483,64 @@ For `README.md` and every other `.md`:
 1. Check factual accuracy (versions, API names, examples).
 2. Fix outdated information; improve clarity, grammar, completeness.
 3. Add sections for new API surface from upgraded deps.
-4. Ensure `README.md` documents the formatter command, as a code block
-   (add a "Development" or "Formatting" section if missing):
+4. Ensure `README.md` documents the formatter commands, as a code
+   block (add a "Development" or "Formatting" section if missing):
    ```bash
-   npm install --no-save prettier prettier-plugin-motoko
-   npx prettier --plugin prettier-plugin-motoko --write '**/*.{mo,json,md}'
+   mops format
+   npx -y prettier --write '**/*.{json,md}'
    ```
-   Don't document `npx -y prettier --plugin prettier-plugin-motoko …`:
-   it fails in a clean checkout with `Cannot find package
-   'prettier-plugin-motoko'`, because Prettier resolves the plugin from
-   the project's `node_modules`, not from npx's cache (`npx -p …` fails
-   the same way).
+   Replace instructions that mention `prettier-plugin-motoko`.
 
 ### Step 9 — Formatting
 
-#### 9a — Prettier configuration
+#### 9a — Formatter configuration
 
-If `.prettierrc` is missing, or exists but is trivial (e.g. only
-`tabWidth`), write:
-
-```json
-{
-  "plugins": ["prettier-plugin-motoko"],
-  "bracketSpacing": true,
-  "printWidth": 80,
-  "semi": true,
-  "tabWidth": 2,
-  "trailingComma": "es5",
-  "useTabs": false
-}
-```
+1. **Pin `mo-fmt`** if `[toolchain]` has no `mo-fmt` entry (see Key
+   Conventions):
+   ```bash
+   mops toolchain use mo-fmt <version>     # e.g. 0.5.0
+   ```
+2. **`mo-fmt.toml`** — if the package was formatted with the Prettier
+   plugin until now, carry its settings over, so that the switch
+   changes as little code as possible. For the `.prettierrc` this
+   skill used to write (two spaces, `"trailingComma": "es5"`):
+   ```toml
+   indent-width = 2
+   trailing-commas = "multiline"
+   ```
+3. **`.prettierrc`** — remove `"plugins": ["prettier-plugin-motoko"]`
+   and keep the rest: Markdown and JSON are still formatted with plain
+   Prettier. If the file is missing, or trivial (e.g. only `tabWidth`),
+   write:
+   ```json
+   {
+     "bracketSpacing": true,
+     "printWidth": 80,
+     "semi": true,
+     "tabWidth": 2,
+     "trailingComma": "es5",
+     "useTabs": false
+   }
+   ```
+4. **`.gitignore`** — `mops format` reads `.gitignore`, but not
+   `.git/info/exclude`. Local-only `.mo` files that are excluded only
+   there (scratch benches, large fixtures) are formatted and checked
+   too; list them in `.gitignore`.
 
 #### 9b — Format the code
 
-`prettier`'s `--plugin` flag does not auto-resolve packages. Install
-the plugin locally first (a bare `npx -y prettier --plugin
-prettier-plugin-motoko ...` fails with `Cannot find package
-'prettier-plugin-motoko'` in a clean checkout):
-
 ```bash
-npm install --no-save prettier prettier-plugin-motoko
-npx prettier --plugin prettier-plugin-motoko --write '**/*.{mo,json,md}'
+mops format
+npx -y prettier --write '**/*.{json,md}'
 ```
+
+When this run switches the package from the Prettier plugin to
+`mo-fmt`, look at the diff: it should be small. `mo-fmt` honours
+`// prettier-ignore`, but it still moves the first line of the ignored
+statement to the correct indentation; where that line was indented
+differently, re-indent the body of the block by hand to match. Name
+the reformat as its own item in the PR description, and verify that it
+is whitespace only (`git diff -w` shows nothing for those files).
 
 #### 9c — Verify or add CI workflow
 
@@ -579,10 +606,13 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: latest
-      - name: Prettier Check
-        run: |
-          npm install prettier prettier-plugin-motoko --no-save
-          npx -y prettier --plugin prettier-plugin-motoko --check '**/*.{mo,json,md}'
+      - uses: caffeinelabs/setup-mops@v1
+      - name: Make sure mo-fmt is installed
+        run: mops toolchain bin mo-fmt
+      - name: Check Motoko formatting
+        run: mops format --check
+      - name: Check Markdown and JSON formatting
+        run: npx -y prettier --check '**/*.{json,md}'
 ```
 
 Per Key Conventions, do **not** add a `moc --check` step to CI.
@@ -635,7 +665,7 @@ at the start but `npm install` created them, do **not** commit them.
 
 ```bash
 git add -u
-git add .gitignore CHANGELOG.md .prettierrc .github/workflows/*.yml 2>/dev/null || true
+git add .gitignore CHANGELOG.md .prettierrc mo-fmt.toml .github/workflows/*.yml 2>/dev/null || true
 git add $(git ls-files --others --exclude-standard | grep -E '(^|/)mops\.lock$')
 git status
 git commit -m "chore: bump dependencies and prepare v<NEW_VERSION>"

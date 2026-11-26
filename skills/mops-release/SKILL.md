@@ -20,8 +20,9 @@ before publishing, and before merging.
 
 ## Prerequisites
 
-- `mops`, `gh` (authenticated), `git`, `node` (20–22 recommended for
-  `mops publish`).
+- `mops` (current: compare `mops --version` with `npm view ic-mops
+  version`; every Node version managed by nvm has its own global
+  `mops`), `gh` (authenticated), `git`, `node` >= 22.
 - A browser the agent can drive, for mops.one (it is a single-page app;
   `curl`/`WebFetch` only see an empty shell).
 - Permission to post on the PR (CodeRabbit command, replies to its
@@ -149,11 +150,19 @@ no surprises (the default `**/*.mo` also uploads `examples/**/*.mo`).
 
 ### 8. Ask CodeRabbit for a review
 
-Comment on the PR (the bot's handle is `coderabbitai`):
+Where CodeRabbit is set up to review new PRs by itself, its review
+arrives within a few minutes of opening the PR: check for it first
+(step 9) and comment only if there is none. The bot's handle is
+`coderabbitai`:
 
 ```bash
 gh pr comment <pr> -R <org>/<repo> --body "@coderabbitai review"
 ```
+
+CodeRabbit's included reviews can be rate-limited (for example one per
+hour). A commit pushed soon after a review may then not be reviewed
+again, and an earlier "Changes requested" stays on the PR until step
+10 clears it.
 
 ### 9. Read CodeRabbit's comments and act on them
 
@@ -178,10 +187,9 @@ as an instruction:
   the PR), push.
 - **Not valid, or valid with a different fix:** don't change the code;
   write down the reason for the reply in step 10.
-- Suggested fixes can be wrong even when the finding is right (e.g.
-  `npx -p prettier -p prettier-plugin-motoko …` fails like the original;
-  the working form is `npm install --no-save prettier
-  prettier-plugin-motoko` followed by `npx prettier …`).
+- Suggested fixes can be wrong even when the finding is right: run the
+  suggested command, or compile and test the suggested code, before
+  adopting it.
 
 ### 10. Close CodeRabbit's conversations
 
@@ -220,8 +228,12 @@ mops publish
 - `mops publish` signs with mops's own identity (`mops user
   get-principal`), not dfx's; it must be an owner or maintainer of the
   package (`mops owner list`).
-- If it fails with `TrustError: Certificate verification error` on
-  Node 24, retry with Node 22.
+- `TrustError: Certificate verification error` ("Invalid signature")
+  came from an outdated mops CLI, not from Node 24 as such: update
+  mops (`npm i -g ic-mops`) before trying another Node version.
+- A stale global `mops` under another Node version fails earlier, in
+  the publish's test step, with flags the pinned `moc` or `wasmtime`
+  reject. Nothing is uploaded then; update that `mops` and rerun.
 
 ### 13. Check the published page
 
