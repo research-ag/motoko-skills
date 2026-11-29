@@ -22,7 +22,7 @@ before publishing, and before merging.
 
 - `mops` (current: compare `mops --version` with `npm view ic-mops
   version`; every Node version managed by nvm has its own global
-  `mops`), `gh` (authenticated), `git`, `node` >= 22.
+  `mops`), `gh` (authenticated), `git`, `node` 24.
 - A browser the agent can drive, for mops.one (it is a single-page app;
   `curl`/`WebFetch` only see an empty shell).
 - Permission to post on the PR (CodeRabbit command, replies to its
@@ -228,9 +228,10 @@ mops publish
 - `mops publish` signs with mops's own identity (`mops user
   get-principal`), not dfx's; it must be an owner or maintainer of the
   package (`mops owner list`).
-- `TrustError: Certificate verification error` ("Invalid signature")
-  came from an outdated mops CLI, not from Node 24 as such: update
-  mops (`npm i -g ic-mops`) before trying another Node version.
+- Publish with Node 24. `TrustError: Certificate verification error`
+  ("Invalid signature") came from an outdated mops CLI, not from
+  Node 24: update mops (`npm i -g ic-mops`) instead of switching to
+  another Node version.
 - A stale global `mops` under another Node version fails earlier, in
   the publish's test step, with flags the pinned `moc` or `wasmtime`
   reject. Nothing is uploaded then; update that `mops` and rerun.

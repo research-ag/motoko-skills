@@ -113,7 +113,7 @@ These rules are referenced from individual steps. Read them once.
   see Key Conventions)
 - `dfx` (DFINITY SDK; optional — only needed for building canisters
   or examples, not for `mops bench`)
-- `node` >= 22 / `npm`. Verify with `node --version`.
+- `node` 24 / `npm`. Verify with `node --version`.
 - `git`
 - `mo-fmt` (Motoko formatter; pinned via `[toolchain] mo-fmt` and run
   with `mops format` — see Key Conventions)
@@ -580,7 +580,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24
       - uses: caffeinelabs/setup-mops@v1
       - run: mops install --locked
       - run: mops test --locked   # Omit if no tests
@@ -605,7 +605,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24
       - uses: caffeinelabs/setup-mops@v1
       - name: Make sure mo-fmt is installed
         run: mops toolchain bin mo-fmt
@@ -721,8 +721,9 @@ mops publish --dry-run   # docs, tests and benchmarks, no registry contact
 - **Identity:** `mops publish` signs with mops's own identity
   (`mops user get-principal`), not dfx's; it must be an owner or
   maintainer (`mops owner list`).
-- **Node:** if a real publish fails with `TrustError: Certificate
-  verification error` on Node 24, retry with Node 22.
+- **Node:** publish with Node 24 and a current mops CLI. `TrustError:
+  Certificate verification error` came from an outdated mops CLI:
+  update it (`npm i -g ic-mops`) instead of switching Node versions.
 
 ## Common Pitfalls
 

@@ -1,7 +1,7 @@
 ---
 name: motoko-github-ci-workflow
 description: "Add a GitHub CI workflow for PRs to a Motoko repository, including mops tests, benchmarks, formatting checks, and building canisters or examples."
-compatibility: "mops >= 3.7.0, node >= 22"
+compatibility: "mops >= 3.7.0, node 24"
 metadata:
    title: "Motoko GitHub CI Workflow"
    category: DevOps
@@ -19,7 +19,7 @@ For general information on GitHub Actions, refer to the [GitHub Actions Document
 ## Prerequisites
 
 - `mops` CLI (local: `npm i -g ic-mops`, CI: `caffeinelabs/setup-mops@v1`)
-- `node` (latest LTS recommended, at least v22)
+- `node` 24, locally and in CI (`node-version: 24`)
 - `mo-fmt` for the Motoko formatting check, pinned via `[toolchain] mo-fmt = "<version>"` in `mops.toml` (e.g. `mops toolchain use mo-fmt 0.5.0`) and run with `mops format`. mops CLI v3.7.0 deprecated the Prettier plugin for Motoko; without the pin `mops format` falls back to that deprecated plugin. Plain Prettier, without a plugin, still checks Markdown and JSON.
 - `pocket-ic` for running `mops bench`. As of mops CLI v3.0.0, dfx-replica support is gone — PocketIC is the only runtime `mops bench` (and replica tests / `--check-deploy`) can use, and it must be **explicitly pinned** via `[toolchain] pocket-ic = "<version>"` in `mops.toml` (e.g. `mops toolchain use pocket-ic 15.0.0`). Without that pin, `mops bench` errors outright. CI installs the pinned binary via `mops toolchain bin pocket-ic` (see Step 1).
 - `wasm-opt` for benchmarks that should reflect optimized (production-representative) Wasm. `mops bench`/`mops build` only run Binaryen's `wasm-opt` when `mops.toml` has an `[optimize]` section — and that section requires an explicit `[toolchain] wasm-opt = "<version>"` pin, same as `pocket-ic` (see Step 1).
@@ -101,7 +101,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24
 
       - name: Install mops
         uses: caffeinelabs/setup-mops@v1
@@ -154,7 +154,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: latest
+          node-version: 24
 
       - name: Install mops
         uses: caffeinelabs/setup-mops@v1
@@ -280,7 +280,7 @@ If the repository contains end-to-end tests (e.g., in `test/e2e` or similar), ad
 
 ## Common Pitfalls
 
-1. **Outdated Node version.** Prettier and some Motoko tools require recent Node.js versions. Always use `latest` or at least `v22` in CI.
+1. **Unpinned or outdated Node version.** Use Node 24 in CI (`node-version: 24`), the version the packages are developed and published with. `latest` moves to the next major without notice, and older versions break Prettier and some Motoko tools.
 2. **Benchmarks require a `pocket-ic` toolchain pin — there is no `dfx` fallback.** mops CLI v3.0.0 removed dfx-replica support entirely (the `--replica` flag on `mops test`/`mops bench` is also gone — it had been deprecated since 2.14). PocketIC is now the only runtime. If the package has **benchmarks**, make sure `[toolchain] pocket-ic` is pinned in `mops.toml` (add it with `mops toolchain use pocket-ic <version>` if missing — an unpinned project errors out naming the exact fix), then install the pinned binary and run bench (only in the job that runs `mops bench`). There is no need for a separate "start" step — `mops bench` starts (and stops) PocketIC itself:
 
     ```yaml
