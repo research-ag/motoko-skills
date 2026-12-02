@@ -71,6 +71,7 @@ Each skill is a directory under `skills/**/SKILL.md` with frontmatter that the C
 - motoko-doc-strings — Add `///` doc strings to public objects in Motoko modules so that `mo-doc` produces useful HTML/Markdown documentation. Covers placement rules, formatting, code examples, common pitfalls, and a verification workflow.
 - motoko-benchmarks-generation — How to write benchmarks in Motoko using bench‑helper. Covers project setup (mops.toml), bench file layout in bench/*.bench.mo, the Bench.Schema rows/cols model, and safe patterns for encode/decode, hashing, crypto, and allocation benches.
 - motoko-compiler-warnings-fixes — Guidelines for fixing Motoko compiler warnings (moc). Use when asked to fix, suppress, or clean up Motoko compiler warnings from `dfx build --check` or `moc --check`.
+- motoko-dev-environment — Set up or update a developer machine for Motoko / Internet Computer work: Node, mops, icp-cli (dfx only where needed), per-repo toolchains, a local identity, the editor and agent skills, plus which tool upgrades are safe to take freely and which need care.
 
 ## Authoring New Skills
 
