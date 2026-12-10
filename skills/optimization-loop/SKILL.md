@@ -132,13 +132,27 @@ Read the ledger before proposing. A rejected idea comes back only with a new fac
 
 ### 5. Quality pass
 
-Run it after the experiments and before reporting, then re-gate any change to generated code:
+Run it after the experiments and before reporting. Experiments leave code that is fast but written for the person who just measured it; this pass makes it readable for a reviewer who wasn't there.
+
+**Checks:**
 - the repository's style guide and agent rules;
 - public doc comments that say what a caller can rely on (cost, memory, stability), with runnable examples, and never mention internals;
 - a comment on every internal function, and a file header that says exactly what the file implements, for a reader who doesn't know the algorithm's name;
-- no leftovers: warnings on every moc version, unused bindings and imports;
+- no leftovers: warnings on every moc version, unused bindings and imports (moving code leaves them, e.g. M0194);
 - half-open ranges `[from, to)`, no helper used only once or twice, one random generator with fixed seeds in tests and benches;
 - a code review of the whole branch.
+
+**Making it readable** (what #32's last pass did, in this order, one commit each):
+1. **Order and group.** Helpers come before the functions that use them. A file of 20+ functions splits into child modules by purpose (#32: `Merge`, `Runs`, `Pieces`), each with private helpers and a small public surface. In moc, a call into a nested module is a direct `call`, with no cost; confirm with `wasm2wat --enable-all`. A pure move is checked by comparing the sorted multiset of lines before and after, which shows nothing was lost.
+2. **A glossary.** Put the terms of the algorithm (run, piece, stretch, tie, …) in the file header, one definition each, and have docs, comments, tests and bench descriptions use them and point to it. Rename identifiers to match: a variant named `#descending` for what is really "non-increasing with ties" misleads.
+3. **Names.** One-letter variables that carry meaning get names (`low`/`high` for the merge sides, `cursor`, `read`/`written`); a loop index that is obvious stays. Explain the non-obvious steps inside a function where they happen, not only in its header.
+4. **Small decisions moc doesn't make for you.** moc doesn't inline: a `min`/`max` called in the code you measure costs a call (+0.46% at 17–32 elements on #32), so inline it. Preconditions become `debug assert`, which `--release` (and so `mops bench`) drops and the tests still check.
+
+**Then re-gate.** Renames, moves and restructuring are code changes: bench them against the commit before the pass, through `gate.py`. On #32 a cleaner `naturalSort` cost 1.3% at 17–32 elements, and one more parameter cost again; the fix was to make the same decision at the call site.
+
+**Then check every claim.** After the code settles, read each doc and comment sentence against the code, ideally by a reviewer that didn't write it (a fresh session, a bot). #32's final pass still found three wrong sentences: a buffer said to be released that is kept in one case, a rule stated without its condition, and "two arrays" after a change to one.
+
+**Review bots.** Triage each finding: what it claims, whether it's true, what the fix costs. A "fix" that costs instructions can often be a doc fix instead (#32: releasing `Iter.sort`'s array early cost 0.2–1.3%, so the docs now say when it is kept). A doc-level finding can hide a real defect: CodeRabbit's wording comment on ties led to an input where the sort lost the order already present (288 comparisons, 212 after the fix); fix it with a test that counts.
 
 ### 6. Reporting
 
@@ -167,3 +181,4 @@ It stops and writes to `escalations.md` for:
 6. **A closure in the hot path.** Moving the last merge of `Array.sort` into the `Array_tabulate` generator cost 1.3–21% more instructions: each captured `var` is boxed, and the call per element costs more than the copy it saved. Read the WAT before assuming a pass is saved.
 7. **Code size has no column.** A variant that saved 1.5% added 40 KB of WASM. Measure a canister's size before and after, and let the charter's budget decide.
 8. **Hand-typed tables.** A number typed into a table can be wrong or stale. Generate tables from the saved JSON and name the tag.
+9. **Cleanup treated as free.** A readability refactor changes the generated code: re-bench it. And docs drift from code during a run: re-check every sentence at the end.
